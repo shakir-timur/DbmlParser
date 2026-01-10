@@ -1,0 +1,99 @@
+﻿<#@ assembly name="System.Core" #>
+<#@ assembly name="System.Xml"#>
+<#@ Assembly Name="System.Xml.Linq.dll" #>
+<#@ assembly name="$(SolutionDir)\DbmlParser\bin\$(Configuration)\net48\DbmlParser.dll" #>
+<#@ import namespace="System.Xml" #>
+<#@ import namespace="System.Xml.Linq" #>
+<#@ import namespace="System.Linq" #>
+<#@ import namespace="System.IO" #>
+<#@ import namespace="System.Collections.Generic" #>
+<#@ import namespace="Microsoft.VisualStudio.TextTemplating" #>
+<#@ import namespace="DbmlParser" #>
+<#+
+    // helper function for usage in .tt files 
+
+    XElement GetFirstDescendantOfXmlDocByName(string attrName, string dbmlPath)
+    {
+        var dbmlDoc = XDocument.Load(dbmlPath);
+
+        XName fullName = XName.Get(attrName, dbmlDoc.Root.Name.NamespaceName);
+        return dbmlDoc.Descendants(fullName).FirstOrDefault();
+    }
+
+    (TemplateWriter Writer, DbmlDatabse Database) GetWriterAndDb()
+    {
+        var templateDirectory = Path.GetDirectoryName(this.Host.TemplateFile);
+	    var dbmlFilePath = System.IO.Path.Combine(templateDirectory, @"SampleDb.dbml");
+	    var parser = new DbmlTableMemberParser();
+	    var dbElement = GetFirstDescendantOfXmlDocByName("Database", dbmlFilePath);
+	    var db = parser.ParseDbmlDatabase(dbElement);
+	    var t4_wrapper = new T4TextTransformationWrapper(this);
+	    var writer = new TemplateWriter(t4_wrapper);
+
+        return (writer, db);
+    }
+
+    public class T4TextTransformationWrapper : ITextTransformation
+    {
+        private readonly TextTransformation t4;
+
+        public T4TextTransformationWrapper(TextTransformation t4)
+        {
+            this.t4 = t4;
+        }
+
+        public void Write(string text)
+        {
+            t4.Write(text);
+        }
+
+        public void WriteLine(string text)
+        {
+            t4.WriteLine(text);
+        }
+
+        internal void PushIndent(string indent)
+        {
+            t4.PushIndent(indent);
+        }
+
+        internal void PopIndent()
+        {
+            t4.PopIndent();
+        }
+
+        public IDisposable StartIndent() => new IndentDisposable(t4);
+
+        public IDisposable StartBlock() => new BlockDisposable(t4);
+
+        private sealed class BlockDisposable : IDisposable
+        {
+            private readonly TextTransformation t4;
+            public BlockDisposable(TextTransformation tt)
+            {
+                t4 = tt;
+                t4.WriteLine("{");
+            }
+
+            public void Dispose()
+            {
+                t4.Write("}");
+            }
+        }
+
+        private sealed class IndentDisposable : IDisposable
+        {
+            private readonly TextTransformation t4;
+            public IndentDisposable(TextTransformation tt)
+            {
+                t4 = tt;
+                t4.PushIndent("    ");
+            }
+
+            public void Dispose()
+            {
+                t4.PopIndent();
+            }
+        }
+    }
+#>
